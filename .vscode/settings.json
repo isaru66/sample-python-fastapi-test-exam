@@ -1,8 +1,10 @@
 {
+  "python.defaultInterpreterPath": "/usr/local/bin/python",
   "python.testing.pytestEnabled": true,
   "python.testing.unittestEnabled": false,
+  "python.testing.pytestPath": "/usr/local/bin/python",
   "python.testing.pytestArgs": [
-    "tests",
-    "-v"
-  ]
+    "tests"
+  ],
+  "python-envs.defaultEnvManager": "ms-python.python:system"
 }
