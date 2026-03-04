@@ -1,4 +1,8 @@
-from fastapi import FastAPI
+from fastapi import FastAPI, Query
+from typing import List, Optional
+
+from app import database, models
+
 
 app = FastAPI(
     title="Product API",
@@ -7,24 +11,58 @@ app = FastAPI(
 
 
 # ---------------------------------------------------------------------------
-# TODO: Implement the following two endpoints.
+# Product listing endpoint
 #
-# 1) GET /products
-#    - Accept an optional query parameter: category (str)
-#    - If category is provided, return only products matching that category
-#    - If category is not provided, return all products
-#    - Return a JSON array of product objects:
-#      [{"id": 1, "name": "...", "description": "...", "cost": 0.0, "category": "..."}, ...]
+# Implements GET /products:
+#   - Accepts optional query parameter `category` (string).
+#   - When provided, restricts results to that category. Otherwise returns all
+#     products.
+#   - Uses the SQLite connection factory from `app.database` and the
+#     `Product` pydantic model defined in `app.models` for response validation.
 #
-# 2) GET /products/summary
-#    - Return the total cost of products grouped by category
-#    - Return a JSON array of summary objects:
-#      [{"category": "Electronics", "total_cost": 1234.56}, ...]
+# Summary endpoint
 #
-# Hints:
-#   - Use app.database.get_db_connection() to get a SQLite connection
-#   - The database table is called "products" with columns:
-#     id, name, description, cost, category
-#   - Use app.models.Product and app.models.CategorySummary as response models
-#   - Check out FastAPI docs: https://fastapi.tiangolo.com/
+# Implements GET /products/summary:
+#   - Aggregates total cost by category using a SQL GROUP BY query.
+#   - Returns a list of `CategorySummary` models.
 # ---------------------------------------------------------------------------
+
+@app.get("/products", response_model=List[models.Product])
+def list_products(category: Optional[str] = Query(None, description="Filter by category")):
+    """Return products optionally filtered by category."""
+
+    # obtain a database connection from the mounted module
+    conn = database.get_db_connection()
+    cursor = conn.cursor()
+
+    if category:
+        cursor.execute(
+            "SELECT id, name, description, cost, category FROM products WHERE category = ?",
+            (category,),
+        )
+    else:
+        cursor.execute("SELECT id, name, description, cost, category FROM products")
+
+    rows = cursor.fetchall()
+    conn.close()
+
+    # convert each sqlite3.Row to dict and then to Product model
+    products = [models.Product(**dict(row)) for row in rows]
+    return products
+
+
+@app.get("/products/summary", response_model=List[models.CategorySummary])
+def products_summary():
+    """Return total cost grouped by product category."""
+
+    conn = database.get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute(
+        "SELECT category, SUM(cost) as total_cost FROM products GROUP BY category"
+    )
+    rows = cursor.fetchall()
+    conn.close()
+
+    summary = [models.CategorySummary(category=row["category"], total_cost=row["total_cost"]) for row in rows]
+    return summary
